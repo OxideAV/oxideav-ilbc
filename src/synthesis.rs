@@ -636,8 +636,8 @@ mod tests {
         state.last_rms = 1000.0;
         // Seed a periodic history so the periodic component is non-trivial.
         let lag = 40usize;
-        for i in 0..PLC_HIST_LEN {
-            state.exc_hist[i] = ((i % lag) as f32 - lag as f32 / 2.0) * 10.0;
+        for (i, sample) in state.exc_hist.iter_mut().enumerate() {
+            *sample = ((i % lag) as f32 - lag as f32 / 2.0) * 10.0;
         }
         state.plc_pitch = lag;
         state.plc_voicing = 0.9;
@@ -680,8 +680,8 @@ mod tests {
         // (last_a = identity) must be periodic with `pitch`.
         let mut state = SynthState::new();
         let lag = 40usize;
-        for i in 0..PLC_HIST_LEN {
-            state.exc_hist[i] = ((i % lag) as f32 - lag as f32 / 2.0) * 5.0;
+        for (i, sample) in state.exc_hist.iter_mut().enumerate() {
+            *sample = ((i % lag) as f32 - lag as f32 / 2.0) * 5.0;
         }
         state.plc_pitch = lag;
         state.plc_voicing = 1.0; // fully voiced → no random component
@@ -705,8 +705,8 @@ mod tests {
     // ---- Appendix A.14 `doThePLC` residual-domain concealment ----
 
     fn seed_periodic_residual(state: &mut SynthState, blockl: usize, lag: usize, amp: f32) {
-        for i in 0..blockl {
-            state.prev_residual[i] = ((i % lag) as f32 - lag as f32 / 2.0) * amp;
+        for (i, sample) in state.prev_residual[..blockl].iter_mut().enumerate() {
+            *sample = ((i % lag) as f32 - lag as f32 / 2.0) * amp;
         }
         state.prev_residual_len = blockl;
         state.prev_pli = 0;
@@ -792,8 +792,8 @@ mod tests {
         // mix lands under the threshold.
         let mut state = SynthState::new();
         let blockl = 160usize;
-        for i in 0..blockl {
-            state.prev_residual[i] = ((i % 40) as f32 - 20.0) * 0.1; // peak ≈ 2
+        for (i, sample) in state.prev_residual[..blockl].iter_mut().enumerate() {
+            *sample = ((i % 40) as f32 - 20.0) * 0.1; // peak ≈ 2
         }
         state.prev_residual_len = blockl;
         state.prev_pli = 0;
@@ -837,8 +837,8 @@ mod tests {
         // be pitch-periodic.
         let mut state = SynthState::new();
         let lag = 40usize;
-        for i in 0..PLC_HIST_LEN {
-            state.exc_hist[i] = ((i % lag) as f32 - lag as f32 / 2.0) * 5.0;
+        for (i, sample) in state.exc_hist.iter_mut().enumerate() {
+            *sample = ((i % lag) as f32 - lag as f32 / 2.0) * 5.0;
         }
         state.last_rms = 100.0;
         state.plc_pitch = lag;

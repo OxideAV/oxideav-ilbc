@@ -81,8 +81,7 @@ impl BypassDecoder {
         }
         update_cb_memory(&mut self.cb_mem, &boundary_exc);
         let n_cb_sub = fp.mode.cb_sub_blocks();
-        for cb_i in 0..n_cb_sub {
-            let pkt_sb = &fp.sub_blocks[cb_i];
+        for (cb_i, pkt_sb) in fp.sub_blocks[..n_cb_sub].iter().enumerate() {
             let e = construct_excitation(&self.cb_mem, &pkt_sb.cb_idx, &pkt_sb.gain_idx);
             let sb = 2 + cb_i;
             if sb < n_sub {
