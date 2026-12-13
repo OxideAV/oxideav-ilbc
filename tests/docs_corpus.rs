@@ -1,3 +1,6 @@
+//! Run with `cargo test --test docs_corpus -- --ignored` after staging
+//! the separate `docs/audio/ilbc/fixtures` corpus. Missing inputs fail the run.
+//!
 //! Integration tests against the `docs/audio/ilbc/fixtures/` corpus.
 //!
 //! Each fixture under `../../docs/audio/ilbc/fixtures/<name>/` ships an
@@ -20,19 +23,7 @@
 //! compensator (§4.2), the optional pitch-synchronous enhancer (§4.6),
 //! and the post-filter all introduce sub-LSB drift.
 //!
-//! ## Tiering (round 173)
-//!
-//! Through round 122 every fixture sat in [`Tier::ReportOnly`] while
-//! the per-fixture residuals were being catalogued. They are now
-//! catalogued (the eprintln line in this driver is the empirical
-//! catalogue), so each case carries a [`Tier::PsnrFloor`] regression
-//! floor anchored at the observed PSNR minus a 2-3 dB cross-platform
-//! safety margin. The margin absorbs sub-LSB float drift across linux
-//! / macOS / aarch64 / x86_64 CI runners (the dominant source of
-//! variance on a pure-Rust CELP path) while still failing CI if a
-//! future code change shifts the per-fixture floor by more than the
-//! margin. Tighten the floor in a follow-up round once a cross-runner
-//! span has been measured for a given fixture.
+//! Each fixture must meet its PSNR floor across the entire output.
 //!
 //! The trace.txt files under each fixture dir are not consumed here;
 //! they are an aid for the human implementer when localising
@@ -239,7 +230,9 @@ fn decode_pcm(packets: &[Vec<u8>]) -> Result<Vec<i16>, String> {
 }
 
 fn score(ours: &[i16], reference: &[i16]) -> Stats {
-    let n = ours.len().min(reference.len());
+    assert!(!reference.is_empty(), "empty PCM reference");
+    assert_eq!(ours.len(), reference.len(), "decoded PCM length");
+    let n = reference.len();
     let mut n_exact = 0usize;
     let mut sse = 0.0f64;
     let mut max_abs_diff = 0i32;
@@ -264,22 +257,6 @@ fn score(ours: &[i16], reference: &[i16]) -> Stats {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Tier {
-    /// Decode is permitted to diverge from the FFmpeg reference; we
-    /// log the deltas but do not gate CI on them. iLBC is a CELP codec
-    /// (lossy) and two independent decoders typically differ at the
-    /// sub-LSB level even on identical input — see the module-level
-    /// comment.
-    #[allow(dead_code)] // Reserved for fixtures whose floor isn't yet pinned.
-    ReportOnly,
-    /// Fail the test if the measured PSNR (full-scale int16) is below
-    /// the given threshold in dB. The floor is set 2-3 dB under the
-    /// empirically-observed PSNR so cross-runner float drift doesn't
-    /// red the CI on the per-fixture baseline.
-    PsnrFloor(f64),
-}
-
 struct CorpusCase {
     name: &'static str,
     /// Path to the input file inside `fixture_dir(name)/`.
@@ -287,7 +264,7 @@ struct CorpusCase {
     /// Path to the reference WAV inside `fixture_dir(name)/`.
     expected_file: &'static str,
     carriage: Carriage,
-    tier: Tier,
+    min_db: f64,
 }
 
 fn evaluate(case: &CorpusCase) {
@@ -295,21 +272,8 @@ fn evaluate(case: &CorpusCase) {
     let in_path = dir.join(case.input_file);
     let wav_path = dir.join(case.expected_file);
 
-    let input = match fs::read(&in_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {}: missing {} ({e})", case.name, in_path.display());
-            return;
-        }
-    };
-    let wav = match fs::read(&wav_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {}: missing {} ({e})", case.name, wav_path.display());
-            return;
-        }
-    };
-
+    let input = fs::read(&in_path).unwrap_or_else(|e| panic!("{}: {e}", in_path.display()));
+    let wav = fs::read(&wav_path).unwrap_or_else(|e| panic!("{}: {e}", wav_path.display()));
     let (mode, frames) = split_frames(&input, case.carriage);
     assert!(!frames.is_empty(), "{}: no frames parsed", case.name);
     // Sanity: every payload is the right size for the inferred mode.
@@ -336,22 +300,13 @@ fn evaluate(case: &CorpusCase) {
         .map(|c| i16::from_le_bytes([c[0], c[1]]))
         .collect();
 
-    let ours = match decode_pcm(&frames) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!(
-                "[{:?}] {} ({:?}): DECODER ERROR: {e}",
-                case.tier, case.name, mode
-            );
-            return;
-        }
-    };
+    let ours = decode_pcm(&frames).unwrap_or_else(|e| panic!("{}: {e}", case.name));
 
     let s = score(&ours, &reference);
     eprintln!(
-        "[{:?}] {} ({:?}, {} frames): ours_samples={} ref_samples={} cmp_n={} \
+        "[floor {:.1} dB] {} ({:?}, {} frames): ours_samples={} ref_samples={} cmp_n={} \
          exact={}/{} ({:.4}%) max|diff|={} rms={:.2} psnr={:.2} dB",
-        case.tier,
+        case.min_db,
         case.name,
         mode,
         frames.len(),
@@ -366,39 +321,24 @@ fn evaluate(case: &CorpusCase) {
         s.psnr_db()
     );
 
-    match case.tier {
-        Tier::ReportOnly => {
-            // Don't fail. The eprintln output above is the report; CI
-            // captures it. Tighten to a numeric floor in a follow-up.
-            let _ = s.psnr_db();
-        }
-        Tier::PsnrFloor(min_db) => {
-            let got = s.psnr_db();
-            assert!(
-                got >= min_db,
-                "{}: PSNR {:.2} dB fell below the regression floor {:.2} dB \
+    let min_db = case.min_db;
+    let got = s.psnr_db();
+    assert!(
+        got >= min_db,
+        "{}: PSNR {:.2} dB fell below the regression floor {:.2} dB \
                  (rms={:.2}, max|d|={}, exact={}/{})",
-                case.name,
-                got,
-                min_db,
-                s.rmse(),
-                s.max_abs_diff,
-                s.n_exact,
-                s.n,
-            );
-        }
-    }
+        case.name,
+        got,
+        min_db,
+        s.rmse(),
+        s.max_abs_diff,
+        s.n_exact,
+        s.n,
+    );
 }
 
-// ---------------------------------------------------------------------------
-// Per-fixture tests — 13 single-file cases below + 3 multi-view +
-// 2 mid-stream-transition tests = 16 total. iLBC is lossy, so each
-// fixture carries a Tier::PsnrFloor (round 173) anchored 2-3 dB
-// under the observed PSNR; tighten case-by-case in a follow-up once
-// a cross-runner span has been measured.
-// ---------------------------------------------------------------------------
-
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_mono_1s_sine() {
     evaluate(&CorpusCase {
         name: "mode-20ms-mono-1s-sine",
@@ -406,11 +346,12 @@ fn corpus_mode_20ms_mono_1s_sine() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 15.95 dB.
-        tier: Tier::PsnrFloor(13.0),
+        min_db: 13.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_mono_1s_noise() {
     evaluate(&CorpusCase {
         name: "mode-20ms-mono-1s-noise",
@@ -419,11 +360,12 @@ fn corpus_mode_20ms_mono_1s_noise() {
         carriage: Carriage::StorageFormat,
         // Baseline 11.99 dB. White noise is the hardest case (no
         // pitch periodicity for the enhancer to lock onto).
-        tier: Tier::PsnrFloor(9.0),
+        min_db: 9.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_silence() {
     evaluate(&CorpusCase {
         name: "mode-20ms-silence",
@@ -436,11 +378,12 @@ fn corpus_mode_20ms_silence() {
         // 99.94 % of samples (the rest drift by exactly 1 LSB), so this
         // is the tightest floor in the corpus. (Was 74.67 dB / 70.0
         // floor under round-to-nearest output rounding.)
-        tier: Tier::PsnrFloor(110.0),
+        min_db: 110.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_30ms_mono_1s_sine() {
     evaluate(&CorpusCase {
         name: "mode-30ms-mono-1s-sine",
@@ -448,11 +391,12 @@ fn corpus_mode_30ms_mono_1s_sine() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 15.91 dB.
-        tier: Tier::PsnrFloor(13.0),
+        min_db: 13.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_30ms_mono_1s_noise() {
     evaluate(&CorpusCase {
         name: "mode-30ms-mono-1s-noise",
@@ -460,11 +404,12 @@ fn corpus_mode_30ms_mono_1s_noise() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 12.80 dB.
-        tier: Tier::PsnrFloor(10.0),
+        min_db: 10.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_30ms_silence() {
     evaluate(&CorpusCase {
         name: "mode-30ms-silence",
@@ -473,11 +418,12 @@ fn corpus_mode_30ms_silence() {
         carriage: Carriage::StorageFormat,
         // Baseline 124.52 dB after the §A.2 clamp-then-truncate output
         // conversion (99.96 % bit-aligned). See mode-20ms-silence note.
-        tier: Tier::PsnrFloor(110.0),
+        min_db: 110.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_30ms_voice_like() {
     evaluate(&CorpusCase {
         name: "mode-30ms-voice-like",
@@ -485,11 +431,12 @@ fn corpus_mode_30ms_voice_like() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 18.97 dB.
-        tier: Tier::PsnrFloor(15.0),
+        min_db: 15.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_voice_like() {
     evaluate(&CorpusCase {
         name: "mode-20ms-voice-like",
@@ -497,11 +444,12 @@ fn corpus_mode_20ms_voice_like() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 15.78 dB.
-        tier: Tier::PsnrFloor(13.0),
+        min_db: 13.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_step_impulse() {
     evaluate(&CorpusCase {
         name: "mode-20ms-step-impulse",
@@ -511,11 +459,12 @@ fn corpus_mode_20ms_step_impulse() {
         // Baseline 34.24 dB — long quiet tail between impulses lifts
         // the average, so the floor sits well above the typical
         // synthetic-tone case.
-        tier: Tier::PsnrFloor(30.0),
+        min_db: 30.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_mode_20ms_dtmf_tones() {
     evaluate(&CorpusCase {
         name: "mode-20ms-dtmf-tones",
@@ -523,7 +472,7 @@ fn corpus_mode_20ms_dtmf_tones() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 17.34 dB.
-        tier: Tier::PsnrFloor(14.0),
+        min_db: 14.0,
     });
 }
 
@@ -535,6 +484,7 @@ fn corpus_mode_20ms_dtmf_tones() {
 // ---------------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_containerless_storage_header() {
     evaluate(&CorpusCase {
         name: "containerless-vs-rtp-style-pair",
@@ -542,29 +492,31 @@ fn corpus_containerless_storage_header() {
         expected_file: "expected.wav",
         carriage: Carriage::StorageFormat,
         // All three views of the same bitstream — baseline 13.63 dB.
-        tier: Tier::PsnrFloor(11.0),
+        min_db: 11.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_containerless_raw_no_header() {
     evaluate(&CorpusCase {
         name: "containerless-vs-rtp-style-pair",
         input_file: "raw_no_header.bin",
         expected_file: "expected.wav",
         carriage: Carriage::Raw(FrameMode::Ms20),
-        tier: Tier::PsnrFloor(11.0),
+        min_db: 11.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_containerless_rtp_style() {
     evaluate(&CorpusCase {
         name: "containerless-vs-rtp-style-pair",
         input_file: "rtp_style.bin",
         expected_file: "expected.wav",
         carriage: Carriage::RtpStyle(FrameMode::Ms20),
-        tier: Tier::PsnrFloor(11.0),
+        min_db: 11.0,
     });
 }
 
@@ -577,6 +529,7 @@ fn corpus_containerless_rtp_style() {
 // ---------------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_transition_part_a_20ms() {
     evaluate(&CorpusCase {
         name: "transition-mid-stream",
@@ -584,11 +537,12 @@ fn corpus_transition_part_a_20ms() {
         expected_file: "expected_part_a.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 12.31 dB.
-        tier: Tier::PsnrFloor(9.0),
+        min_db: 9.0,
     });
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_transition_part_b_30ms() {
     evaluate(&CorpusCase {
         name: "transition-mid-stream",
@@ -596,7 +550,7 @@ fn corpus_transition_part_b_30ms() {
         expected_file: "expected_part_b.wav",
         carriage: Carriage::StorageFormat,
         // Baseline 15.09 dB.
-        tier: Tier::PsnrFloor(12.0),
+        min_db: 12.0,
     });
 }
 
@@ -617,20 +571,9 @@ fn corpus_transition_part_b_30ms() {
 /// independent of the PSNR floor.
 fn silence_exact_fraction(name: &str) -> f64 {
     let dir = fixture_dir(name);
-    let input = match fs::read(dir.join("input.lbc")) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {name}: {e}");
-            return 1.0;
-        }
-    };
-    let wav = match fs::read(dir.join("expected.wav")) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {name} (wav): {e}");
-            return 1.0;
-        }
-    };
+    let input = fs::read(dir.join("input.lbc")).unwrap_or_else(|e| panic!("{name}/input.lbc: {e}"));
+    let wav =
+        fs::read(dir.join("expected.wav")).unwrap_or_else(|e| panic!("{name}/expected.wav: {e}"));
     let (_, frames) = split_frames(&input, Carriage::StorageFormat);
     let ours = decode_pcm(&frames).expect("decode silence fixture");
     let (_, _, _, pcm_bytes) = parse_wav(&wav);
@@ -652,6 +595,7 @@ fn silence_exact_fraction(name: &str) -> f64 {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn silence_20ms_is_near_bit_exact() {
     let frac = silence_exact_fraction("mode-20ms-silence");
     assert!(
@@ -663,6 +607,7 @@ fn silence_20ms_is_near_bit_exact() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn silence_30ms_is_near_bit_exact() {
     let frac = silence_exact_fraction("mode-30ms-silence");
     assert!(
@@ -674,22 +619,11 @@ fn silence_30ms_is_near_bit_exact() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn corpus_transition_concatenated_raw_with_known_splice() {
     let dir = fixture_dir("transition-mid-stream");
-    let raw = match fs::read(dir.join("concatenated_raw.bin")) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip transition-concat: {e}");
-            return;
-        }
-    };
-    let wav = match fs::read(dir.join("expected.wav")) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip transition-concat (wav): {e}");
-            return;
-        }
-    };
+    let raw = fs::read(dir.join("concatenated_raw.bin")).expect("transition concatenated_raw.bin");
+    let wav = fs::read(dir.join("expected.wav")).expect("transition expected.wav");
     let split = 20 * FRAME_BYTES_20MS;
     assert!(
         raw.len() > split,
@@ -702,22 +636,8 @@ fn corpus_transition_concatenated_raw_with_known_splice() {
     let (_, frames_a) = split_frames(part_a, Carriage::Raw(FrameMode::Ms20));
     let (_, frames_b) = split_frames(part_b, Carriage::Raw(FrameMode::Ms30));
 
-    let pcm_a = match decode_pcm(&frames_a) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("transition-concat part_a decode error: {e}");
-            return;
-        }
-    };
-    let pcm_b = match decode_pcm(&frames_b) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("transition-concat part_b decode error: {e}");
-            return;
-        }
-    };
-    let mut ours = pcm_a;
-    ours.extend(pcm_b);
+    let mut ours = decode_pcm(&frames_a).expect("decode transition part A");
+    ours.extend(decode_pcm(&frames_b).expect("decode transition part B"));
 
     let (sr, ch, bps, pcm_bytes) = parse_wav(&wav);
     assert_eq!((sr, ch, bps), (SAMPLE_RATE, 1, 16));
@@ -730,7 +650,7 @@ fn corpus_transition_concatenated_raw_with_known_splice() {
 
     let s = score(&ours, &reference);
     // Baseline 13.76 dB. Same regression floor / margin shape as the
-    // other corpus cases (see module-level Tiering note).
+    // other corpus cases.
     let floor_db = 11.0_f64;
     eprintln!(
         "[PsnrFloor({:.1})] transition-mid-stream-concat (20+30, splice@760B): \
