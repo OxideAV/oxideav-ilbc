@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.9](https://github.com/OxideAV/oxideav-ilbc/compare/v0.0.8...v0.0.9) - 2026-12-13
+
+### Other
+
+- Use iterator-based loops for strict Clippy on Rust 1.100
+- Require every staged iLBC trace, table and transport fixture when selected
+- Make private corpus runs explicit and require complete comparisons
+- Repair rustdoc links and mark literal notation as code
+- restore Cargo.lock touched by a local check
+- API hygiene: hide internal DSP / bit-unpacking modules
+
 ### Changed
 
 - `#[doc(hidden)]` on the internal `bitreader`, `cb`, `hp_filter`, `lsf`,
