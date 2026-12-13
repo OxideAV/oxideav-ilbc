@@ -298,7 +298,7 @@ pub fn extract_cbvec(cb_mem: &[f32; CB_LMEM], index: u16) -> [f32; SUBL] {
 }
 
 /// Build the decoded excitation for one sub-block:
-///   cbvec = Σ gain[k] * cbvec_k
+///   cbvec = Σ `gain[k]` * cbvec_k
 pub fn construct_excitation(
     cb_mem: &[f32; CB_LMEM],
     cb_idx: &[u16; 3],

@@ -101,7 +101,7 @@ pub fn autocorrelate(x: &[f32; LPC_WINLEN]) -> [f32; LPC_ORDER + 1] {
 }
 
 /// Levinson-Durbin recursion — produces `[1, a1, ..., a10]` in predictor
-/// convention (y(n) = x(n) - Σ a[k] y(n-k)).
+/// convention (y(n) = x(n) - Σ `a[k]` y(n-k)).
 ///
 /// Returns `[1.0; LPC_ORDER+1]` if the recursion fails (near-singular
 /// autocorrelation), which yields a pass-through filter.
@@ -146,7 +146,7 @@ pub fn levinson_durbin(r: &[f32; LPC_ORDER + 1]) -> [f32; LPC_ORDER + 1] {
     out
 }
 
-/// In-place chirp bandwidth expansion: a[i] *= chirp^i for i=0..=LPC_ORDER.
+/// In-place chirp bandwidth expansion: `a[i]` *= chirp^i for i=0..=LPC_ORDER.
 pub fn chirp_expand(a: &mut [f32; LPC_ORDER + 1], chirp: f32) {
     let mut c = 1.0f32;
     for a_k in a.iter_mut() {

@@ -830,7 +830,7 @@ impl Encoder for IlbcEncoder {
 }
 
 /// Register the iLBC encoder with the codec registry. Called from
-/// [`crate::codec::register`] once wired.
+/// [`crate::register`] once wired.
 pub fn register_encoder(info: oxideav_core::CodecInfo) -> oxideav_core::CodecInfo {
     info.encoder(make_encoder)
 }

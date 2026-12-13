@@ -146,7 +146,7 @@ impl Depacketiser {
         Ok(payload.chunks_exact(fs).collect())
     }
 
-    /// Owned variant of [`depacketise`] that copies each frame
+    /// Owned variant of `depacketise` that copies each frame
     /// into its own `Vec<u8>`. Convenient for handing frames to the
     /// decoder across the public `oxideav_core::Decoder::send_packet`
     /// boundary, which requires an owned `Packet`.

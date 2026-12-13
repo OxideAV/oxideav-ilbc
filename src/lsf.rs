@@ -101,7 +101,7 @@ pub fn interpolate(a: &[f32; LPC_ORDER], b: &[f32; LPC_ORDER], alpha: f32) -> [f
 /// - A(z) = (P(z) + Q(z)) / 2  (with the canonical constant term 1).
 ///
 /// Returns an array where `a[0] = 1.0` and `a[1..=10]` are the LPC
-/// coefficients in predictor convention: y(n) = x(n) - Σ a[i] y(n-i).
+/// coefficients in predictor convention: y(n) = x(n) - Σ `a[i]` y(n-i).
 pub fn lsf_to_lpc(lsf: &[f32; LPC_ORDER]) -> [f32; LPC_ORDER + 1] {
     // Build P(z) and Q(z) as polynomials with roots at cos(lsf[i]).
     // Each root `r = cos(lsf[i])` contributes a factor (1 - 2r z^-1 + z^-2).

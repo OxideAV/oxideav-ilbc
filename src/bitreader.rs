@@ -116,7 +116,7 @@ pub struct FrameParams {
 /// The bit reader makes three passes over the payload, accumulating
 /// the class-1 high bits, class-2 mid bits, and class-3 low bits of
 /// each parameter in the order given by Table 3.2. The per-parameter
-/// per-class bit widths live in [`crate::ulp`] (mirroring
+/// per-class bit widths live in `crate::ulp` (mirroring
 /// `ULP_20msTbl` / `ULP_30msTbl` in RFC 3951 §A.41).
 ///
 /// The single trailing bit of the payload is the empty-frame

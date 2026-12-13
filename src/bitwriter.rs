@@ -3,7 +3,7 @@
 //! The writer emits the same RFC 3951 §3.8 ULP layout the decoder
 //! parses: three passes per payload, each parameter contributing its
 //! class-N high bits on pass N. Per-parameter widths come from
-//! [`crate::ulp`]. The final bit is the empty-frame indicator
+//! `crate::ulp`. The final bit is the empty-frame indicator
 //! (bit 303 for 20 ms, bit 399 for 30 ms).
 
 use oxideav_core::{Error, Result};
@@ -72,7 +72,7 @@ pub struct PackParams {
 
 /// Pack a frame into its byte payload using the RFC 3951 §3.8 ULP
 /// layout. Field-count validation runs up front; per-class widths
-/// come from [`crate::ulp`].
+/// come from `crate::ulp`.
 pub fn pack_frame(params: &PackParams) -> Result<Vec<u8>> {
     let mode = params.mode;
     let nbytes = match mode {

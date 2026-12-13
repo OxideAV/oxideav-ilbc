@@ -1,5 +1,5 @@
 //! iLBC storage format — the de-facto `#!iLBC{20,30}\n` on-disk framing
-//! (RFC 3951 §5 "storage format", reference [1]).
+//! (RFC 3951 §5 "storage format", reference `[1]`).
 //!
 //! An iLBC file on disk is a 9-byte ASCII magic header followed by a run
 //! of fixed-size frames. The magic pins the frame mode for the whole
