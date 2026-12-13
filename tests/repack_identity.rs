@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test repack_identity -- --ignored`.
+//!
 //! ULP pack/unpack inverse conformance on real fixture bitstreams.
 //!
 //! `tests/bitstream_trace.rs` pins the *unpacker* against a static
@@ -76,19 +78,14 @@ fn check_body(label: &str, mode: FrameMode, body: &[u8]) -> usize {
 /// Drive one storage-format `.lbc` file (single pinned mode).
 fn check_lbc_file(dir: &Path, fname: &str) -> usize {
     let path = dir.join(fname);
-    let bytes = match fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip {}: {e}", path.display());
-            return 0;
-        }
-    };
+    let bytes = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let sf = storage::parse(&bytes)
         .unwrap_or_else(|e| panic!("{}: storage parse: {e:?}", path.display()));
     check_body(fname, sf.mode, sf.body())
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn repack_is_byte_identical_on_single_mode_fixtures() {
     let root = fixtures_root();
     // Every fixture directory that ships an `input.lbc` storage file.
@@ -105,23 +102,16 @@ fn repack_is_byte_identical_on_single_mode_fixtures() {
         "mode-30ms-voice-like",
     ];
     let mut total = 0;
-    let mut dirs_seen = 0;
     for case in cases {
         let dir = root.join(case);
-        if !dir.join("input.lbc").exists() {
-            eprintln!("skip {case}: no input.lbc");
-            continue;
-        }
-        dirs_seen += 1;
         let n = check_lbc_file(&dir, "input.lbc");
         assert!(n > 0, "{case}: input.lbc yielded no frames");
         total += n;
     }
-    if dirs_seen == 0 {
-        eprintln!("no fixtures present; skipping");
-        return;
-    }
-    eprintln!("repack-ok: {total} frames across {dirs_seen} single-mode fixtures");
+    eprintln!(
+        "repacked {total} frames across {} single-mode fixtures",
+        cases.len()
+    );
 }
 
 /// Encode `pcm` in `mode` and return the produced packet payloads.
@@ -212,27 +202,20 @@ fn encoder_output_is_canonical_and_repacks_identically() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn repack_is_byte_identical_across_a_mid_stream_mode_transition() {
     let dir = fixtures_root().join("transition-mid-stream");
-    if !dir.exists() {
-        eprintln!("skip transition-mid-stream: absent");
-        return;
-    }
     let mut total = 0;
     for (fname, mode) in [
         ("part_a_20ms.lbc", FrameMode::Ms20),
         ("part_b_30ms.lbc", FrameMode::Ms30),
     ] {
-        let bytes = match fs::read(dir.join(fname)) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("skip {fname}: {e}");
-                continue;
-            }
-        };
+        let bytes = fs::read(dir.join(fname)).unwrap_or_else(|e| panic!("{fname}: {e}"));
         let sf = storage::parse(&bytes).expect("transition half parse");
         assert_eq!(sf.mode, mode, "{fname}: magic mode");
-        total += check_body(fname, sf.mode, sf.body());
+        let count = check_body(fname, sf.mode, sf.body());
+        assert_eq!(count, 20, "{fname}: number of transition frames");
+        total += count;
     }
     eprintln!("repack-ok transition: {total} frames across the 20ms->30ms boundary");
 }

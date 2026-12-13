@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test table_provenance -- --ignored`.
+//!
 //! Numeric-table provenance cross-check against the independently
 //! extracted normative tables under `docs/audio/ilbc/tables/`.
 //!
@@ -40,25 +42,15 @@ fn tables_dir() -> PathBuf {
 }
 
 /// Read a whitespace/newline-separated list of `i64` from a docs CSV.
-/// Returns `None` (and the caller skips) when the docs submodule is not
-/// checked out, matching the `read_or_skip` convention the other
-/// docs-backed integration drivers use.
-fn read_int_csv(name: &str) -> Option<Vec<i64>> {
+fn read_int_csv(name: &str) -> Vec<i64> {
     let path = tables_dir().join(name);
-    match fs::read_to_string(&path) {
-        Ok(text) => Some(
-            text.split_whitespace()
-                .map(|tok| {
-                    tok.parse::<i64>()
-                        .unwrap_or_else(|e| panic!("{}: non-integer token {tok:?}: {e}", name))
-                })
-                .collect(),
-        ),
-        Err(e) => {
-            eprintln!("skip {name} ({}): {e}", path.display());
-            None
-        }
-    }
+    let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.split_whitespace()
+        .map(|tok| {
+            tok.parse::<i64>()
+                .unwrap_or_else(|e| panic!("{}: non-integer token {tok:?}: {e}", name))
+        })
+        .collect()
 }
 
 /// Scale a crate `f32` into Q`q` and round to nearest (ties away from
@@ -90,10 +82,9 @@ fn assert_q_match(label: &str, crate_vals: &[f32], docs: &[i64], q: u32) {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn lsf_codebook_matches_docs_q13() {
-    let Some(docs) = read_int_csv("lsf-quantizer-codebook.csv") else {
-        return;
-    };
+    let docs = read_int_csv("lsf-quantizer-codebook.csv");
     // The docs codebook is the three split-VQ stages packed end-to-end
     // (64×3 + 128×3 + 128×4 = 1088 entries), so flatten the crate tables
     // in the same order and compare against the single docs vector.
@@ -117,19 +108,17 @@ fn lsf_codebook_matches_docs_q13() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn lsf_mean_matches_docs_q13() {
-    let Some(docs) = read_int_csv("lsf-mean-Q13.csv") else {
-        return;
-    };
+    let docs = read_int_csv("lsf-mean-Q13.csv");
     assert_eq!(docs.len(), LSF_MEAN.len(), "docs LSF-mean length");
     assert_q_match("lsf-mean", &LSF_MEAN, &docs, 13);
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn gain_sq3_matches_docs_q14() {
-    let Some(docs) = read_int_csv("gain-codebook-3bit-Q14.csv") else {
-        return;
-    };
+    let docs = read_int_csv("gain-codebook-3bit-Q14.csv");
     // The docs CSV carries a trailing 32767 saturation sentinel the
     // crate omits (the 3-bit index space is 0..=7).
     assert_eq!(GAIN_SQ3_TBL.len(), 8, "crate gain SQ3 length");
@@ -137,28 +126,25 @@ fn gain_sq3_matches_docs_q14() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn gain_sq4_matches_docs_q14() {
-    let Some(docs) = read_int_csv("gain-codebook-4bit-Q14.csv") else {
-        return;
-    };
+    let docs = read_int_csv("gain-codebook-4bit-Q14.csv");
     assert_eq!(GAIN_SQ4_TBL.len(), 16, "crate gain SQ4 length");
     assert_q_match("gain-codebook-4bit", &GAIN_SQ4_TBL, &docs, 14);
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn gain_sq5_matches_docs_q14() {
-    let Some(docs) = read_int_csv("gain-codebook-5bit-Q14.csv") else {
-        return;
-    };
+    let docs = read_int_csv("gain-codebook-5bit-Q14.csv");
     assert_eq!(GAIN_SQ5_TBL.len(), 32, "crate gain SQ5 length");
     assert_q_match("gain-codebook-5bit", &GAIN_SQ5_TBL, &docs, 14);
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn state_sq3_matches_docs_q13() {
-    let Some(docs) = read_int_csv("state-quantizer-3bit-Q15.csv") else {
-        return;
-    };
+    let docs = read_int_csv("state-quantizer-3bit-Q15.csv");
     // The docs `.meta` labels this table Q15 after the WebRTC storage
     // domain, but the RFC decimal listing the crate transcribes is the
     // integer divided by 2^13 (e.g. -30473 / 8192 = -3.719849). The
@@ -217,26 +203,23 @@ fn assert_hp_match(label: &str, b: &[f32; 3], a: &[f32; 3], docs: &[i64]) {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn hp_input_coefs_match_docs_q14() {
-    let Some(docs) = read_int_csv("input-highpass-coefficients-Q14.csv") else {
-        return;
-    };
+    let docs = read_int_csv("input-highpass-coefficients-Q14.csv");
     assert_hp_match("input-highpass", &HPI_ZERO_COEFS, &HPI_POLE_COEFS, &docs);
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn hp_output_coefs_match_docs_q14() {
-    let Some(docs) = read_int_csv("output-highpass-coefficients-Q14.csv") else {
-        return;
-    };
+    let docs = read_int_csv("output-highpass-coefficients-Q14.csv");
     assert_hp_match("output-highpass", &HPO_ZERO_COEFS, &HPO_POLE_COEFS, &docs);
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn cb_filter_matches_docs_q12() {
-    let Some(docs) = read_int_csv("codebook-filter-reverse-Q12.csv") else {
-        return;
-    };
+    let docs = read_int_csv("codebook-filter-reverse-Q12.csv");
     // The crate stores the 8-tap `cbfiltersTbl` (RFC §3.6.3.2) forward and
     // consumes it tail-first in `getCBvec`; the docs table carries the same
     // taps under the reference's already-reversed storage name
@@ -248,10 +231,9 @@ fn cb_filter_matches_docs_q12() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn enhancer_polyphaser_matches_docs_q12() {
-    let Some(docs) = read_int_csv("enhancement-polyphaser.csv") else {
-        return;
-    };
+    let docs = read_int_csv("enhancement-polyphaser.csv");
     // 4-phase × 7-tap = 28-entry polyphase interpolation filter
     // (RFC §4.6.2). The docs CSV is the same table flattened in the same
     // phase-major order the crate stores it, at Q12.
@@ -290,10 +272,9 @@ fn assert_window_q15_match(label: &str, crate_vals: &[f32], docs: &[i64]) {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn lpc_hanning_window_matches_docs_q15() {
-    let Some(docs) = read_int_csv("lpc-window-Q15.csv") else {
-        return;
-    };
+    let docs = read_int_csv("lpc-window-Q15.csv");
     // RFC 3951 §4.2.1 symmetric analysis window (`lpc_winTbl`, 240 samples).
     // The crate generates it from the closed form
     // `0.5*(1 - cos(2π(i+1)/241))` mirrored about the midpoint; the docs
@@ -305,10 +286,9 @@ fn lpc_hanning_window_matches_docs_q15() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/tables checkout"]
 fn lpc_asymmetric_window_matches_docs_q15() {
-    let Some(docs) = read_int_csv("lpc-asymmetric-window-Q15.csv") else {
-        return;
-    };
+    let docs = read_int_csv("lpc-asymmetric-window-Q15.csv");
     // RFC 3951 §4.2.1 asymmetric analysis window (`lpc_asymwinTbl`, 240
     // samples), used for the second 30 ms-mode LPC analysis. The crate
     // generates it from `sin²(π(i+1)/441)` over `0..220` and

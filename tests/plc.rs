@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test plc -- --ignored`.
+//!
 //! End-to-end packet-loss-concealment tests against real fixture
 //! bitstreams (RFC 3951 §4.5, Appendix A.14 `doThePLC`).
 //!
@@ -17,11 +19,11 @@ use oxideav_core::{
     CodecId, CodecParameters, CodecRegistry, Decoder, Frame, Packet, SampleFormat, TimeBase,
 };
 
-fn fixture(name: &str) -> Option<Vec<u8>> {
+fn fixture(name: &str) -> Vec<u8> {
     let p = PathBuf::from("../../docs/audio/ilbc/fixtures")
         .join(name)
         .join("input.lbc");
-    fs::read(p).ok()
+    fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
 }
 
 /// Split a storage-format `.lbc` file into (frame_bytes, frames) via
@@ -83,11 +85,9 @@ fn energy(pcm: &[i16]) -> f64 {
 /// A concealed voiced block carries real energy (pitch continuation), and
 /// a run of losses is energy-dampened per the §A.14 `use_gain` ladder.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn consecutive_losses_attenuate_on_voiced_stream() {
-    let Some(raw) = fixture("mode-20ms-voice-like") else {
-        eprintln!("fixture absent; skipping");
-        return;
-    };
+    let raw = fixture("mode-20ms-voice-like");
     let (_fb, frames) = split(&raw);
     assert!(frames.len() > 20, "need a few frames");
 
@@ -124,11 +124,9 @@ fn consecutive_losses_attenuate_on_voiced_stream() {
 /// the stream recovers cleanly on the next received frame — the §4.5.3
 /// smooth-merge path via the enhancer must not blow up or zero the output.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn single_loss_conceals_and_recovers() {
-    let Some(raw) = fixture("mode-20ms-voice-like") else {
-        eprintln!("fixture absent; skipping");
-        return;
-    };
+    let raw = fixture("mode-20ms-voice-like");
     let (_fb, frames) = split(&raw);
     let lost = 12usize;
     assert!(frames.len() > lost + 4);
@@ -162,11 +160,9 @@ fn single_loss_conceals_and_recovers() {
 /// Losing the very first frame (no recorded residual) must not panic and
 /// must emit a bounded, finite block — the §A.14 "no history" guard.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn first_frame_loss_is_safe() {
-    let Some(raw) = fixture("mode-30ms-voice-like") else {
-        eprintln!("fixture absent; skipping");
-        return;
-    };
+    let raw = fixture("mode-30ms-voice-like");
     let (_fb, mut frames) = split(&raw);
     lose(&mut frames, 0);
     let pcm = decode(&frames);

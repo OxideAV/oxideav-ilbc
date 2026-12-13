@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test bitstream_trace -- --ignored`.
+//!
 //! Bitstream-unpack cross-check against the `docs/audio/ilbc/fixtures/`
 //! static `trace.txt` files (RFC 3951 §3.8 ULP).
 //!
@@ -277,13 +279,8 @@ fn assert_frame_matches(fixture: &str, idx: usize, tf: &TraceFrame, fp: &FramePa
 fn check_fixture(name: &str) {
     let dir = fixture_dir(name);
     let trace_path = dir.join("trace.txt");
-    let trace = match fs::read_to_string(&trace_path) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("skip {name}: missing {} ({e})", trace_path.display());
-            return;
-        }
-    };
+    let trace =
+        fs::read_to_string(&trace_path).unwrap_or_else(|e| panic!("{}: {e}", trace_path.display()));
     let expected = parse_trace(&trace);
     assert!(!expected.is_empty(), "{name}: no FRAME lines in trace");
 
@@ -311,74 +308,81 @@ fn check_fixture(name: &str) {
 // ---------------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_mono_1s_sine() {
     check_fixture("mode-20ms-mono-1s-sine");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_mono_1s_noise() {
     check_fixture("mode-20ms-mono-1s-noise");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_silence() {
     check_fixture("mode-20ms-silence");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_voice_like() {
     check_fixture("mode-20ms-voice-like");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_dtmf_tones() {
     check_fixture("mode-20ms-dtmf-tones");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_step_impulse() {
     check_fixture("mode-20ms-step-impulse");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_mono_1s_sine() {
     check_fixture("mode-30ms-mono-1s-sine");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_mono_1s_noise() {
     check_fixture("mode-30ms-mono-1s-noise");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_silence() {
     check_fixture("mode-30ms-silence");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_voice_like() {
     check_fixture("mode-30ms-voice-like");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_containerless_storage_header() {
     check_fixture("containerless-vs-rtp-style-pair");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_transition_mid_stream() {
     // The trace covers part_a_20ms.lbc (20 × 38 B) followed by
     // part_b_30ms.lbc (20 × 50 B), but its header names only the first
     // file. Drive the two halves explicitly and concatenate.
     let dir = fixture_dir("transition-mid-stream");
     let trace_path = dir.join("trace.txt");
-    let trace = match fs::read_to_string(&trace_path) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("skip transition-mid-stream: missing trace ({e})");
-            return;
-        }
-    };
+    let trace =
+        fs::read_to_string(&trace_path).unwrap_or_else(|e| panic!("{}: {e}", trace_path.display()));
     let expected = parse_trace(&trace);
     assert_eq!(
         expected.len(),

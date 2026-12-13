@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test decoder_wellformed -- --ignored`.
+//!
 //! Decoder well-formedness invariants on the `docs/audio/ilbc/fixtures/`
 //! tonal corpus.
 //!
@@ -114,17 +116,18 @@ fn rail_fraction(pcm: &[i16]) -> f64 {
     railed as f64 / pcm.len() as f64
 }
 
-/// Load a fixture's `(frames, reference_pcm)`. Returns `None` when the
-/// fixture files are absent — the `docs/audio/ilbc/fixtures/` corpus
-/// lives in a private submodule that the public CI checkout does not
-/// fetch, so these tests run for real locally and skip in CI (matching
-/// `docs_corpus.rs`'s skip-on-missing behaviour).
-fn load(name: &str) -> Option<(Vec<Vec<u8>>, Vec<i16>)> {
+fn load(name: &str) -> (Vec<Vec<u8>>, Vec<i16>) {
     let dir = fixture_dir(name);
-    let input = fs::read(dir.join("input.lbc")).ok()?;
-    let wav = fs::read(dir.join("expected.wav")).ok()?;
+    let input = fs::read(dir.join("input.lbc")).unwrap_or_else(|e| panic!("{name}/input.lbc: {e}"));
+    let wav =
+        fs::read(dir.join("expected.wav")).unwrap_or_else(|e| panic!("{name}/expected.wav: {e}"));
     let (_mode, frames) = split_storage_frames(&input);
-    Some((frames, parse_wav_pcm(&wav)))
+    let samples = parse_wav_pcm(&wav);
+    assert!(
+        !frames.is_empty() && !samples.is_empty(),
+        "{name}: empty fixture"
+    );
+    (frames, samples)
 }
 
 /// The tonal fixtures whose `expected.wav` reference exhibits the
@@ -143,12 +146,10 @@ const TONAL_FIXTURES: &[&str] = &[
 /// finite, bounded, and free of the reference's runaway-clipping
 /// signature.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn tonal_decode_is_well_formed() {
     for &name in TONAL_FIXTURES {
-        let Some((frames, _reference)) = load(name) else {
-            eprintln!("skip {name}: fixture corpus not present (CI without docs submodule)");
-            continue;
-        };
+        let (frames, _reference) = load(name);
         let ours = decode_pcm(&frames);
         assert!(!ours.is_empty(), "{name}: empty decode");
 
@@ -189,12 +190,10 @@ fn tonal_decode_is_well_formed() {
 /// clean ones, this test flags it so the PSNR floors in `docs_corpus.rs`
 /// can be re-anchored.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn reference_tonal_wavs_exhibit_clipping_anomaly() {
     // Silence reference is clean: zero samples on the rails.
-    let Some((_frames, silence_ref)) = load("mode-20ms-silence") else {
-        eprintln!("skip: fixture corpus not present (CI without docs submodule)");
-        return;
-    };
+    let (_frames, silence_ref) = load("mode-20ms-silence");
     assert_eq!(
         rail_fraction(&silence_ref),
         0.0,
@@ -207,10 +206,7 @@ fn reference_tonal_wavs_exhibit_clipping_anomaly() {
     // reference is the lone clean case (0, peak 0). A 0.003 threshold
     // sits below the lowest tonal observation and above silence.
     for &name in TONAL_FIXTURES {
-        let Some((_frames, reference)) = load(name) else {
-            eprintln!("skip {name}: fixture corpus not present (CI without docs submodule)");
-            continue;
-        };
+        let (_frames, reference) = load(name);
         let railed = rail_fraction(&reference);
         let peak = reference
             .iter()

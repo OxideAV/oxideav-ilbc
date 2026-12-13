@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test trace_validation -- --ignored`.
+//!
 //! Structural bit-unpack validation against the per-fixture trace files
 //! shipped under `docs/audio/ilbc/fixtures/<name>/trace.txt`.
 //!
@@ -291,16 +293,8 @@ fn split_rtp_style(input: &[u8], mode: FrameMode) -> Vec<Vec<u8>> {
     frames
 }
 
-/// Skip a fixture cleanly when the docs/ submodule is not checked out
-/// (e.g. in a downstream CI rig that vendors the crate without docs).
-fn read_or_skip(path: PathBuf, what: &str) -> Option<Vec<u8>> {
-    match fs::read(&path) {
-        Ok(b) => Some(b),
-        Err(e) => {
-            eprintln!("skip {what} ({}): {e}", path.display());
-            None
-        }
-    }
+fn read_fixture(path: PathBuf) -> Vec<u8> {
+    fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 /// Validate one frame's parsed bitreader output against the trace.
@@ -436,14 +430,8 @@ fn check_frame(parsed: &FrameParams, expect: &FrameExpect, ctx: &str) {
 /// payload, walk frames in lock-step and assert structural equality.
 fn drive_storage_format(name: &str, input_file: &str) {
     let dir = fixture_dir(name);
-    let input = match read_or_skip(dir.join(input_file), &format!("{name}/{input_file}")) {
-        Some(v) => v,
-        None => return,
-    };
-    let trace_bytes = match read_or_skip(dir.join("trace.txt"), &format!("{name}/trace.txt")) {
-        Some(v) => v,
-        None => return,
-    };
+    let input = read_fixture(dir.join(input_file));
+    let trace_bytes = read_fixture(dir.join("trace.txt"));
     let trace = String::from_utf8(trace_bytes).expect("trace.txt is utf-8");
     let streams = parse_trace_streams(&trace);
     assert!(!streams.is_empty(), "{name}: trace produced no streams");
@@ -477,14 +465,8 @@ fn drive_storage_format(name: &str, input_file: &str) {
 /// Drive a raw or RTP-style view of the containerless fixture.
 fn drive_raw(name: &str, input_file: &str, mode: FrameMode) {
     let dir = fixture_dir(name);
-    let input = match read_or_skip(dir.join(input_file), &format!("{name}/{input_file}")) {
-        Some(v) => v,
-        None => return,
-    };
-    let trace_bytes = match read_or_skip(dir.join("trace.txt"), &format!("{name}/trace.txt")) {
-        Some(v) => v,
-        None => return,
-    };
+    let input = read_fixture(dir.join(input_file));
+    let trace_bytes = read_fixture(dir.join("trace.txt"));
     let trace = String::from_utf8(trace_bytes).expect("trace.txt is utf-8");
     // The containerless-vs-rtp-style-pair fixture documents its trace
     // against the storage-format view of the bitstream; the raw and
@@ -522,61 +504,73 @@ fn drive_raw(name: &str, input_file: &str, mode: FrameMode) {
 // ---------------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_mono_1s_sine() {
     drive_storage_format("mode-20ms-mono-1s-sine", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_mono_1s_noise() {
     drive_storage_format("mode-20ms-mono-1s-noise", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_silence() {
     drive_storage_format("mode-20ms-silence", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_mono_1s_sine() {
     drive_storage_format("mode-30ms-mono-1s-sine", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_mono_1s_noise() {
     drive_storage_format("mode-30ms-mono-1s-noise", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_silence() {
     drive_storage_format("mode-30ms-silence", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_30ms_voice_like() {
     drive_storage_format("mode-30ms-voice-like", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_voice_like() {
     drive_storage_format("mode-20ms-voice-like", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_step_impulse() {
     drive_storage_format("mode-20ms-step-impulse", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_mode_20ms_dtmf_tones() {
     drive_storage_format("mode-20ms-dtmf-tones", "input.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_containerless_storage_header() {
     drive_storage_format("containerless-vs-rtp-style-pair", "storage_header.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_containerless_raw_no_header() {
     drive_raw(
         "containerless-vs-rtp-style-pair",
@@ -586,6 +580,7 @@ fn trace_containerless_raw_no_header() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_containerless_rtp_style() {
     drive_raw(
         "containerless-vs-rtp-style-pair",
@@ -595,11 +590,13 @@ fn trace_containerless_rtp_style() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_transition_part_a_20ms() {
     drive_storage_format("transition-mid-stream", "part_a_20ms.lbc");
 }
 
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn trace_transition_part_b_30ms() {
     drive_storage_format("transition-mid-stream", "part_b_30ms.lbc");
 }

@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test storage_format -- --ignored`.
+//!
 //! Integration tests for the public [`oxideav_ilbc::storage`] module
 //! against the real `.lbc` storage-format fixtures under
 //! `docs/audio/ilbc/fixtures/`.
@@ -17,8 +19,9 @@ fn fixture_dir(name: &str) -> PathBuf {
     PathBuf::from("../../docs/audio/ilbc/fixtures").join(name)
 }
 
-fn read_fixture(name: &str, file: &str) -> Option<Vec<u8>> {
-    fs::read(fixture_dir(name).join(file)).ok()
+fn read_fixture(name: &str, file: &str) -> Vec<u8> {
+    let path = fixture_dir(name).join(file);
+    fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 /// The `containerless-vs-rtp-style-pair` fixture ships the same
@@ -26,13 +29,10 @@ fn read_fixture(name: &str, file: &str) -> Option<Vec<u8>> {
 /// form (`#!iLBC20\n` + 25 × 38-byte frames), and `raw_no_header.bin`
 /// is the same frames with the magic stripped.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn parses_containerless_storage_header() {
-    let Some(lbc) = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc") else {
-        eprintln!("skipping: fixture corpus absent");
-        return;
-    };
-    let raw = read_fixture("containerless-vs-rtp-style-pair", "raw_no_header.bin")
-        .expect("raw_no_header.bin present when storage_header.lbc is");
+    let lbc = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc");
+    let raw = read_fixture("containerless-vs-rtp-style-pair", "raw_no_header.bin");
 
     let sf = storage::parse(&lbc).expect("storage_header.lbc parses");
     assert_eq!(sf.mode, FrameMode::Ms20);
@@ -53,20 +53,18 @@ fn parses_containerless_storage_header() {
 /// `detect_mode` on the storage header must agree with the RTP
 /// length-based mode hint on the same fixture.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn detect_mode_agrees_across_carriages() {
-    let Some(lbc) = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc") else {
-        return;
-    };
+    let lbc = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc");
     assert_eq!(storage::detect_mode(&lbc), Some(FrameMode::Ms20));
 }
 
 /// Round-trip: strip the magic, re-wrap it, and confirm byte-identity
 /// with the original storage file.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn wrap_body_reproduces_storage_file() {
-    let Some(lbc) = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc") else {
-        return;
-    };
+    let lbc = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc");
     let sf = storage::parse(&lbc).unwrap();
     let rebuilt = storage::wrap_body(sf.mode, sf.body()).unwrap();
     assert_eq!(rebuilt, lbc);
@@ -101,10 +99,9 @@ fn decode_all(frames: &[&[u8]]) -> usize {
 /// sample count: 25 frames × 160 samples = 4000 samples for the 20 ms
 /// containerless fixture.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn parsed_storage_file_drives_decoder() {
-    let Some(lbc) = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc") else {
-        return;
-    };
+    let lbc = read_fixture("containerless-vs-rtp-style-pair", "storage_header.lbc");
     let sf = storage::parse(&lbc).unwrap();
     let frames: Vec<&[u8]> = sf.frames().collect();
     let samples = decode_all(&frames);
@@ -118,10 +115,9 @@ fn parsed_storage_file_drives_decoder() {
 /// detected as lost by `storage::is_lost` while its unmarked neighbours
 /// are not.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn lost_marked_storage_frame_conceals() {
-    let Some(lbc) = read_fixture("mode-20ms-voice-like", "input.lbc") else {
-        return;
-    };
+    let lbc = read_fixture("mode-20ms-voice-like", "input.lbc");
     let sf = storage::parse(&lbc).unwrap();
     let clean: Vec<&[u8]> = sf.frames().collect();
     assert!(clean.len() >= 6, "need a few frames to lose one mid-stream");
@@ -142,10 +138,9 @@ fn lost_marked_storage_frame_conceals() {
 /// The one-shot `storage::decode` helper produces the same PCM as the
 /// hand-driven parse → decode loop, and the expected sample count.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn storage_decode_matches_manual_loop() {
-    let Some(lbc) = read_fixture("mode-30ms-voice-like", "input.lbc") else {
-        return;
-    };
+    let lbc = read_fixture("mode-30ms-voice-like", "input.lbc");
     let sf = storage::parse(&lbc).unwrap();
     let expected_samples = sf.frame_count() * sf.mode.samples();
 
@@ -169,12 +164,10 @@ fn storage_decode_rejects_bad_magic() {
 /// The transition fixture ships a 20 ms half and a 30 ms half as two
 /// separate storage files; each parses to its own pinned mode.
 #[test]
+#[ignore = "requires the separate docs/audio/ilbc/fixtures checkout"]
 fn transition_halves_parse_independently() {
-    let Some(a) = read_fixture("transition-mid-stream", "part_a_20ms.lbc") else {
-        return;
-    };
-    let b = read_fixture("transition-mid-stream", "part_b_30ms.lbc")
-        .expect("part_b present when part_a is");
+    let a = read_fixture("transition-mid-stream", "part_a_20ms.lbc");
+    let b = read_fixture("transition-mid-stream", "part_b_30ms.lbc");
 
     let sa = storage::parse(&a).expect("part_a parses");
     let sb = storage::parse(&b).expect("part_b parses");
