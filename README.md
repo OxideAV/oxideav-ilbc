@@ -13,7 +13,7 @@ framework but usable standalone.
 
 ```toml
 [dependencies]
-oxideav-core = "0.1"
+oxideav-core = "0.3"
 oxideav-ilbc = "0.0"
 ```
 

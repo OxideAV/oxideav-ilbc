@@ -89,7 +89,7 @@ libfuzzer-sys = "0.4"
 # targets construct directly. The version is pinned `0.1` per workspace
 # policy (never a `0.1.X` patch — keeps the workspace's [patch.crates-io]
 # path-override in charge of which build of core we resolve against).
-oxideav-core = "0.1"
+oxideav-core = "0.3"
 
 [dependencies.oxideav-ilbc]
 path = ".."
